@@ -1,0 +1,17 @@
+.cache/
+bin/
+web/node_modules/
+web/dist/
+*.lbdb
+*.lbdb.*
+*.lock
+
+.worktree/
+.DS_Store
+__pycache__/
+.env*
+*.token
+*.pem
+*.key
+scripts/relations/devops.json
+ansible/ssh_access/known_hosts

@@ -1,0 +1,30 @@
+services:
+  cmdb:
+    image: ${CMDB_IMAGE:-cmdb:local}
+    build: .
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${CMDB_PORT:-8765}:8765"
+    environment:
+      - CMDB_PUBLIC_URL
+      - CMDB_OIDC_ISSUER
+      - CMDB_OIDC_CLIENT_ID
+      - CMDB_OIDC_CLIENT_SECRET_FILE
+      - CMDB_OIDC_REDIRECT_URL
+      - CMDB_OIDC_READER_GROUP
+      - CMDB_OIDC_EDITOR_GROUP
+    volumes:
+      - data:/data
+      - config:/config
+      - backups:/backups
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8765/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+volumes:
+  data:
+  config:
+  backups:
