@@ -2,71 +2,99 @@
 
 本地优先的资产与关系台账：Go + 内嵌 LadybugDB、Ant Design/Cytoscape 界面、REST API、HTTP/stdio MCP 共用一个内核。CMDB 的记录和关系图表示登记事实，不能证明网络连通、当前运行状态或故障影响传播。
 
-## 手动安装
+## 快速安装
 
-从 [GitHub Releases](https://github.com/longkeyy/cmdb/releases) 下载同一版本的 `SHA256SUMS` 和对应平台的压缩包。下表以 0.0.1 为例，实际可下载的平台以发布页附件为准。发布包已包含全文搜索扩展 FTS，默认数据库为 `~/.cmdb/main.lbdb`。
-
-| 系统和处理器 | 包名 |
-| --- | --- |
-| Linux x86_64 | `cmdb_0.0.1_linux_amd64.tar.gz` |
-| Linux aarch64 | `cmdb_0.0.1_linux_arm64.tar.gz` |
-| macOS Intel | `cmdb_0.0.1_darwin_amd64.tar.gz` |
-| macOS Apple Silicon | `cmdb_0.0.1_darwin_arm64.tar.gz` |
-| Windows x64 | `cmdb_0.0.1_windows_amd64.zip` |
-
-压缩包直接包含 `cmdb`（Windows 为 `cmdb.exe`）、同目录的动态库和 `libfts.lbug_extension`。解压到独立目录，移动时保留整个目录。运行预编译包无需安装 Go 或 Node.js。
+安装脚本默认下载 [最新正式版](https://github.com/longkeyy/cmdb/releases/latest)，自动选择系统和处理器，校验 SHA-256 后安装到当前用户目录。无需 sudo、Go、Node.js 或 Python。发布包包含 LadybugDB 动态库和全文搜索扩展 FTS。
 
 ### Linux 和 macOS
 
-在下载目录运行以下命令。脚本按系统和处理器选择包，校验通过后解压到当前目录下的 `bin`。
+```bash
+curl -fsSL https://raw.githubusercontent.com/longkeyy/cmdb/main/install.sh | bash
+```
 
-```sh
-(
-  set -eu
-  case "$(uname -s)" in
-    Linux) os=linux ;;
-    Darwin) os=darwin ;;
-    *) exit 1 ;;
-  esac
-  case "$(uname -m)" in
-    x86_64) arch=amd64 ;;
-    aarch64|arm64) arch=arm64 ;;
-    *) exit 1 ;;
-  esac
-  archive="cmdb_0.0.1_${os}_${arch}.tar.gz"
-  expected=$(awk -v name="$archive" '$2 == name || $2 == "*" name {print $1}' SHA256SUMS)
-  if [ "$os" = darwin ]; then
-    actual=$(shasum -a 256 "$archive")
-  else
-    actual=$(sha256sum "$archive")
-  fi
-  if [ "${actual%% *}" != "$expected" ]; then
-    echo "SHA-256 校验失败" >&2
-    exit 1
-  fi
-  mkdir bin
-  tar -xzf "$archive" -C bin
-  bin/cmdb init
-  bin/cmdb serve --host 127.0.0.1 --port 18889
-)
+程序安装到 `~/.local/lib/cmdb/` 的版本目录，命令入口为 `~/.local/bin/cmdb`。如果该目录尚未加入 PATH，脚本会在 Bash 的 `~/.bashrc` 或 Zsh 的 `.zshrc` 中追加一行。重新打开终端，或在当前终端执行：
+
+```bash
+export PATH="$HOME/.local/bin:$PATH"
+cmdb --help
+```
+
+想先检查脚本再执行，或自选版本，可以下载后运行。将 `X.Y.Z` 替换为发布页上的版本号。设置 `CMDB_NO_MODIFY_PATH=1` 可以自行管理 PATH。
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/longkeyy/cmdb/main/install.sh
+less install.sh
+CMDB_VERSION=X.Y.Z bash install.sh
 ```
 
 ### Windows x64
 
-安装 Microsoft Visual C++ 2015–2022 x64 运行库后，在下载目录打开 PowerShell。
+安装 Microsoft Visual C++ 2015–2022 x64 运行库，在 PowerShell 中执行：
 
 ```powershell
-$archive = 'cmdb_0.0.1_windows_amd64.zip'
-$pattern = '^([0-9a-f]{64})\s+\*?' + [regex]::Escape($archive) + '$'
-$entry = @(Get-Content .\SHA256SUMS | Where-Object { $_ -match $pattern })
-if ($entry.Count -ne 1 -or (Get-FileHash $archive -Algorithm SHA256).Hash -ne $entry[0].Substring(0,64)) {
-    throw 'SHA-256 校验失败'
-}
-Expand-Archive -LiteralPath $archive -DestinationPath .\bin -ErrorAction Stop
-.\bin\cmdb.exe init
-if ($LASTEXITCODE -ne 0) { throw '初始化失败' }
-.\bin\cmdb.exe serve --host 127.0.0.1 --port 18889
+irm https://raw.githubusercontent.com/longkeyy/cmdb/main/install.ps1 | iex
 ```
+
+程序安装到 `%LOCALAPPDATA%\Programs\cmdb`，自动添加到用户 PATH。指定版本时可先下载 [install.ps1](https://raw.githubusercontent.com/longkeyy/cmdb/main/install.ps1)，再执行 `.\install.ps1 -Version X.Y.Z`。
+
+### 首次启动
+
+```sh
+cmdb init
+cmdb serve --host 127.0.0.1 --port 18889
+```
+
+浏览器打开 <http://127.0.0.1:18889>。默认数据库位于 `~/.cmdb/main.lbdb`。升级前先备份数据，停止服务，重新运行快速安装命令，再启动服务。安装脚本只更新程序文件。Windows 升级后会输出旧版本备份路径。
+
+## 手动安装
+
+从 [最新正式版](https://github.com/longkeyy/cmdb/releases/latest) 或 [历史版本](https://github.com/longkeyy/cmdb/releases) 下载 `SHA256SUMS` 和同一版本的安装包。按文件名后缀选择平台。
+
+| 系统 | x86_64 / Intel | ARM64 / Apple Silicon |
+| --- | --- | --- |
+| Linux | `_linux_amd64.tar.gz` | `_linux_arm64.tar.gz` |
+| macOS | `_darwin_amd64.tar.gz` | `_darwin_arm64.tar.gz` |
+| Windows | `_windows_amd64.zip` | — |
+
+Linux / macOS 可将 `install.sh` 和下载文件放在同一目录，运行 `CMDB_DOWNLOAD_DIR="$PWD" bash install.sh` 离线安装。完全手动安装时，在只含本次下载文件的目录中执行：
+
+```bash
+(
+  set -eu
+  set -- cmdb_*.tar.gz
+  [ "$#" -eq 1 ] && [ -f "$1" ] || exit 1
+  expected=$(awk -v name="$1" '$2 == name {print $1}' SHA256SUMS)
+  if command -v sha256sum >/dev/null; then
+    actual=$(sha256sum < "$1")
+  else
+    actual=$(shasum -a 256 < "$1")
+  fi
+  [ "${actual%% *}" = "$expected" ] || exit 1
+  dest="$HOME/.local/lib/cmdb/${1%.tar.gz}"
+  mkdir -p "$HOME/.local/bin" "$HOME/.local/lib/cmdb"
+  mkdir "$dest"
+  tar -xzf "$1" -C "$dest"
+  "$dest/cmdb" --help
+  ln -s "$dest/cmdb" "$HOME/.local/bin/cmdb"
+)
+```
+
+Windows 在下载目录打开 PowerShell，执行以下命令校验并解压：
+
+```powershell
+$files = @(Get-ChildItem cmdb_*_windows_amd64.zip)
+if ($files.Count -ne 1) { throw '请选择一个安装包' }
+$archive = $files[0]
+$pattern = '^([0-9a-f]{64})\s+' + [regex]::Escape($archive.Name) + '$'
+$entry = @(Get-Content .\SHA256SUMS | Where-Object { $_ -match $pattern })
+if ($entry.Count -ne 1 -or (Get-FileHash $archive.FullName).Hash -ne $entry[0].Substring(0,64)) { throw '校验失败' }
+$dest = Join-Path $env:LOCALAPPDATA "Programs\$($archive.BaseName)"
+Expand-Archive -LiteralPath $archive.FullName -DestinationPath $dest -ErrorAction Stop
+$env:Path = "$dest;$env:Path"
+cmdb --help
+```
+
+手动安装后将 Unix 的 `~/.local/bin` 或 Windows 的 `$dest` 加入用户 PATH。移动程序时保留解压后的完整目录。
 
 ## 从源码构建
 
@@ -87,19 +115,19 @@ bin/cmdb init
 bin/cmdb serve --host 127.0.0.1 --port 18889
 ```
 
-构建本机可分发压缩包时，在完成前端构建后运行 `bash scripts/package.sh 0.0.1`，产物位于 `dist/`。发布新的 `X.Y.Z` 格式 GitHub Release 后，Actions 自动构建五个平台的压缩包并上传 SHA256SUMS。
+构建本机可分发压缩包时，在完成前端构建后运行 `bash scripts/package.sh X.Y.Z`，产物位于 `dist/`。发布新的 `X.Y.Z` 格式 GitHub Release 后，Actions 自动构建五个平台的压缩包并上传 SHA256SUMS。
 
 ## 访问与认证
 
 启动后在浏览器打开 <http://127.0.0.1:18889>。
 
-上面的回环地址与仓库 `.codex/config.toml` 中的 CMDB MCP 端点 `http://127.0.0.1:18889/mcp` 一致。本机免认证模式允许本机进程以 editor 身份访问，请仅在可信环境使用。绑定非回环地址或显式指定 `--auth-dir` 时需要 token。跨主机使用时请通过加密通道保护凭据。
+本地 CMDB MCP 端点为 `http://127.0.0.1:18889/mcp`。本机免认证模式允许本机进程以 editor 身份访问，请仅在可信环境使用。绑定非回环地址或显式指定 `--auth-dir` 时需要 token。跨主机使用时请通过加密通道保护凭据。
 
 下文带 `--token-file` 的 CLI 示例使用独立的认证配置。先停止占用同一数据库的服务，再执行以下命令。若凭据已存在，跳过 `auth init`。
 
 ```sh
-bin/cmdb auth init --auth-dir "$HOME/.config/cmdb"
-bin/cmdb serve --auth-dir "$HOME/.config/cmdb" --host 127.0.0.1 --port 8765
+cmdb auth init --auth-dir "$HOME/.config/cmdb"
+cmdb serve --auth-dir "$HOME/.config/cmdb" --host 127.0.0.1 --port 8765
 ```
 
 认证模式下用私有目录中的 `editor.token` 或 `reader.token` 登录。初始化只输出文件路径，token 文件权限为 0600。不要将 token、数据库、迁移计划和快照提交到 Git。`auth rotate --role editor|reader` 使该角色旧 token 与已有会话失效。
@@ -115,10 +143,10 @@ LadybugDB C 库及 Go binding 固定为 0.17.0，MCP Go SDK 固定为 1.7.0。`s
 在另一个终端中访问上面启动的认证服务。
 
 ```sh
-bin/cmdb --server http://127.0.0.1:8765 --token-file "$HOME/.config/cmdb/editor.token" schema
-bin/cmdb --server http://127.0.0.1:8765 --token-file "$HOME/.config/cmdb/editor.token" host inspect --address 192.168.3.16 --scope lan
-bin/cmdb --server http://127.0.0.1:8765 --token-file "$HOME/.config/cmdb/editor.token" search Outline
-bin/cmdb --server http://127.0.0.1:8765 --token-file "$HOME/.config/cmdb/editor.token" topology --view overview
+cmdb --server http://127.0.0.1:8765 --token-file "$HOME/.config/cmdb/editor.token" schema
+cmdb --server http://127.0.0.1:8765 --token-file "$HOME/.config/cmdb/editor.token" host inspect --address 192.168.3.16 --scope lan
+cmdb --server http://127.0.0.1:8765 --token-file "$HOME/.config/cmdb/editor.token" search Outline
+cmdb --server http://127.0.0.1:8765 --token-file "$HOME/.config/cmdb/editor.token" topology --view overview
 ```
 
 `schema` 和 `help recipes` 包含字段、关系规则及任务示例。写入必须携带当前 `expected_generation`、调用者生成并保存的 `request_id`；修改/退役已有对象还需 `if_revision`。先 `apply --dry-run --file changes.json` 检查，再以同一意图执行 `apply --file changes.json`。遇到响应未知时，查原 `request_id` 的回执，或用原意图重放；不能换 key 猜测重试。`--standalone --db PATH` 显式直接访问离线库；服务连接失败时不会自动回退。
@@ -149,7 +177,7 @@ bin/cmdb --server http://127.0.0.1:8765 --token-file "$HOME/.config/cmdb/editor.
 {
   "mcpServers": {
     "cmdb": {
-      "command": "/absolute/path/cmdb/bin/cmdb",
+      "command": "cmdb",
       "args": ["--server", "http://127.0.0.1:8765", "--token-file", "/private/path/editor.token", "mcp"]
     }
   }
@@ -163,11 +191,11 @@ bin/cmdb --server http://127.0.0.1:8765 --token-file "$HOME/.config/cmdb/editor.
 ## Markdown 迁移：先建影子库
 
 ```sh
-bin/cmdb --standalone migrate plan --markdown /path/to/devops/cmdb.md \
+cmdb --standalone migrate plan --markdown /path/to/devops/cmdb.md \
   --inventory /path/to/devops/ansible/inventories/production/hosts.yml \
   --target ./local/candidate.lbdb --out ./local/migration
-bin/cmdb --standalone migrate apply --plan ./local/migration/plan.json --target ./local/candidate.lbdb
-bin/cmdb --standalone --db ./local/candidate.lbdb doctor
+cmdb --standalone migrate apply --plan ./local/migration/plan.json --target ./local/candidate.lbdb
+cmdb --standalone --db ./local/candidate.lbdb doctor
 ```
 
 多来源用 `--sources sources.json` 替代两个来源简写：
@@ -193,10 +221,10 @@ Ansible 仅作交叉核对，不把依赖清单自动变成资产。别名/备�
 
 ```sh
 # 先停止 serve / standalone MCP
-bin/cmdb --standalone --db ./local/main.lbdb export --format jsonl --out ./local/snapshot
-bin/cmdb --standalone restore --from ./local/snapshot --target ./local/restored.lbdb
-bin/cmdb --standalone --db ./local/restored.lbdb doctor
-bin/cmdb --standalone --db ./local/restored.lbdb reindex
+cmdb --standalone --db ./local/main.lbdb export --format jsonl --out ./local/snapshot
+cmdb --standalone restore --from ./local/snapshot --target ./local/restored.lbdb
+cmdb --standalone --db ./local/restored.lbdb doctor
+cmdb --standalone --db ./local/restored.lbdb reindex
 ```
 
 快照包含 Entity、Link、Meta、Change、计数、引擎版本和文件/内容校验和，写入私有新目录。恢复只接受新目标，保留逻辑 instance、生成新 generation，旧草稿不能在恢复库执行。活动数据库不能直接复制。全文索引为派生数据：数据事务先标记 dirty，提交后持锁重建；失败会明确返回 `committed=true` 和 `INDEX_NOT_READY`，可用 get/list 核对数据，再离线 reindex，不能当作事务回滚重试。

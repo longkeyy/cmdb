@@ -1,0 +1,34 @@
+name: Installer smoke tests
+on:
+  push:
+    paths: [install.sh, install.ps1, .github/workflows/install.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  unix:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install latest twice, verify command and initialize
+        run: |
+          bash install.sh
+          bash install.sh
+          export PATH="$HOME/.local/bin:$PATH"
+          cmdb --help
+          cmdb init
+  windows:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install latest twice, verify command and initialize
+        shell: powershell
+        run: |
+          Get-Content -Raw install.ps1 | Invoke-Expression
+          .\install.ps1
+          cmdb --help
+          cmdb init
