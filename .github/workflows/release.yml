@@ -33,7 +33,7 @@ jobs:
           if [[ "$VERSION" == 0.0.1 ]]; then
             # Initial release predates the portable build scripts and Windows locking and bundled FTS.
             test "$tag_sha" = 93b3ed5a389969fb7656e6693a53f61faa8c3e43
-            git diff --exit-code "$tag_sha" HEAD -- cmd web internal ':!internal/core/app.go' ':!internal/core/owner_lock_*.go'
+            git diff --exit-code "$tag_sha" HEAD -- cmd web internal ':!internal/core/app.go' ':!internal/core/bundled_fts_test.go' ':!internal/core/owner_lock_*.go'
           else
             test "$tag_sha" = "$(git rev-parse HEAD)"
           fi

@@ -16,6 +16,13 @@ fetch https://codeload.github.com/LadybugDB/ladybug/tar.gz/refs/tags/v0.17.0 lbu
 fetch https://codeload.github.com/ladybugdb/extensions/tar.gz/6b8d2399c0109183869599540abc8448a8c8dcf1 ext.tar.gz 395f23e17c4b8d2bfd824618a15448cfe9722b56498cea356bfc0549385d9b8e
 tar xf lbug.tar.gz --strip-components=1
 tar xf ext.tar.gz -C extension --strip-components=1
+# MSVC requires the engine at link time. Use the matching upstream static
+# archive to avoid recompiling the entire database with a different toolset.
+if [[ "$(go env GOOS)" == windows ]]; then
+    fetch https://github.com/LadybugDB/ladybug/releases/download/v0.17.0/liblbug-static-windows-x86_64.zip static.zip f45cb4ede843ebe6b2c84bed438200ccc67012ce373ffec389b484b2ffb4c28e
+    python3 -c 'import zipfile; zipfile.ZipFile("static.zip").extract("lbug.lib")'
+    sed -i 's/PRIVATE lbug)/PRIVATE "${PROJECT_SOURCE_DIR}\/lbug.lib" ws2_32)/' extension/CMakeLists.txt
+fi
 cmake -S . -B build -G Ninja -DBUILD_SHELL=OFF -DBUILD_EXTENSIONS=fts -DCMAKE_BUILD_TYPE=Release -DCMAKE_POLICY_VERSION_MINIMUM=3.5
 cmake --build build --target lbug_fts_extension --parallel 4
 cp extension/fts/build/libfts.lbug_extension ../native/
