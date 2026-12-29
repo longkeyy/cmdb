@@ -31,7 +31,7 @@ jobs:
           [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           tag_sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$VERSION" --jq .sha)
           if [[ "$VERSION" == 0.0.1 ]]; then
-            # Initial release predates the portable build scripts and Windows locking.
+            # Initial release predates the portable build scripts and Windows locking and bundled FTS.
             test "$tag_sha" = 93b3ed5a389969fb7656e6693a53f61faa8c3e43
             git diff --exit-code "$tag_sha" HEAD -- cmd web internal ':!internal/core/app.go' ':!internal/core/owner_lock_*.go'
           else
@@ -52,6 +52,12 @@ jobs:
           npm ci
           npm run build
         shell: bash
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y ninja-build
+      - if: runner.os == 'macOS'
+        run: command -v ninja || brew install ninja
+      - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
+        if: runner.os == 'Windows'
       - name: Build and smoke test
         shell: bash
         run: bash scripts/package.sh "$VERSION"

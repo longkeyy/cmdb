@@ -4,7 +4,7 @@
 
 ## 手动安装
 
-从 [GitHub Releases](https://github.com/longkeyy/cmdb/releases) 下载同一版本的 `SHA256SUMS` 和对应平台的压缩包。下表以 0.0.1 为例，实际可下载的平台以发布页附件为准。首次运行 `init` 需要联网下载并安装与 LadybugDB 匹配的全文搜索扩展 FTS，默认数据库为 `~/.cmdb/main.lbdb`。
+从 [GitHub Releases](https://github.com/longkeyy/cmdb/releases) 下载同一版本的 `SHA256SUMS` 和对应平台的压缩包。下表以 0.0.1 为例，实际可下载的平台以发布页附件为准。发布包已包含全文搜索扩展 FTS，默认数据库为 `~/.cmdb/main.lbdb`。
 
 | 系统和处理器 | 包名 |
 | --- | --- |
@@ -14,7 +14,7 @@
 | macOS Apple Silicon | `cmdb_0.0.1_darwin_arm64.tar.gz` |
 | Windows x64 | `cmdb_0.0.1_windows_amd64.zip` |
 
-压缩包直接包含 `cmdb`（Windows 为 `cmdb.exe`）和同目录的动态库。解压到独立目录，移动时保留整个目录。运行预编译包无需安装 Go 或 Node.js。
+压缩包直接包含 `cmdb`（Windows 为 `cmdb.exe`）、同目录的动态库和 `libfts.lbug_extension`。解压到独立目录，移动时保留整个目录。运行预编译包无需安装 Go 或 Node.js。
 
 ### Linux 和 macOS
 
@@ -53,7 +53,7 @@
 
 ### Windows x64
 
-在下载目录打开 PowerShell。
+安装 Microsoft Visual C++ 2015–2022 x64 运行库后，在下载目录打开 PowerShell。
 
 ```powershell
 $archive = 'cmdb_0.0.1_windows_amd64.zip'
@@ -70,11 +70,11 @@ if ($LASTEXITCODE -ne 0) { throw '初始化失败' }
 
 ## 从源码构建
 
-选择与目标系统和 CPU 架构一致的主机。五个平台均需 Go 1.26、Python 3、Node.js 18.20+、npm 和 Make。首次构建需联网下载 Go 模块、前端依赖和原生库。
+选择与目标系统和 CPU 架构一致的主机。五个平台均需 Go 1.26、Python 3、Node.js 22、npm、Make、CMake、Ninja、curl 和支持 C++20 的编译器。首次构建需联网下载 Go 模块、前端依赖和原生库。
 
 - Linux amd64 / arm64 安装 GCC、G++ 和系统开发头文件。
 - macOS amd64 / arm64 运行 `xcode-select --install` 安装 Command Line Tools。
-- Windows amd64 使用 **MSYS2 UCRT64** 终端。可执行 `pacman -S --needed bash make mingw-w64-ucrt-x86_64-python mingw-w64-ucrt-x86_64-gcc`，并确保 `python3`、`node`、`npm`、`go` 和 `gcc` 在该终端可用。
+- Windows amd64 先加载 Visual Studio 2022 x64 开发环境以编译 FTS，再使用 **MSYS2 UCRT64** 终端并保留 MSVC 环境变量。可执行 `pacman -S --needed bash make mingw-w64-ucrt-x86_64-python mingw-w64-ucrt-x86_64-gcc`，并确保 `python3`、`node`、`npm`、`go` 和 `gcc` 在该终端可用。
 
 通过 `git clone https://github.com/longkeyy/cmdb.git` 获取源码，进入 `cmdb` 目录。0.0.1 原始标签早于跨平台支持，复现发布包请使用该版本发布说明中注明的构建提交。
 
@@ -82,7 +82,7 @@ if ($LASTEXITCODE -ne 0) { throw '初始化失败' }
 
 ```sh
 make build
-make test
+make fts
 bin/cmdb init
 bin/cmdb serve --host 127.0.0.1 --port 18889
 ```

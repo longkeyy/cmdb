@@ -10,6 +10,8 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 mkdir -p dist "$tmp/package" "$tmp/check"
 python3 scripts/setup-native.py
+bash scripts/build-fts.sh
+cp .cache/native/libfts.lbug_extension "$tmp/package/"
 exe=cmdb
 case "$os" in
     linux) export CMDB_RPATH='$ORIGIN'; lib=liblbug.so.0 ;;
@@ -28,3 +30,4 @@ else
     tar -xzf "dist/$name.tar.gz" -C "$tmp/check"
 fi
 "$tmp/check/$exe" --help
+"$tmp/check/$exe" init --db "$tmp/test.lbdb"

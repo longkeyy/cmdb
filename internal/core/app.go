@@ -9,9 +9,11 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode"
 )
 
 type job struct {
@@ -146,6 +148,28 @@ func (a *App) Call(ctx context.Context, action string, input map[string]any, p P
 		return Failure("CANCELLED", "Read request cancelled", nil)
 	}
 }
+
+// Resolve relative to the executable, never the caller's working directory.
+func bundledFTS(executable string) (string, error) {
+	if !filepath.IsAbs(executable) {
+		return "", errors.New("expected an absolute executable path")
+	}
+	path := filepath.Join(filepath.Dir(executable), "libfts.lbug_extension")
+	info, err := os.Lstat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	path = filepath.ToSlash(path)
+	// LOAD EXTENSION requires a literal. Reject ambiguous paths and symlinks.
+	if !info.Mode().IsRegular() || strings.ContainsAny(path, "'\\") || strings.IndexFunc(path, unicode.IsControl) >= 0 {
+		return "", errors.New("unsafe bundled FTS extension path")
+	}
+	return path, nil
+}
+
 func (a *App) initialize() (err error) {
 	defer func() {
 		if p := recover(); p != nil {
@@ -158,6 +182,18 @@ func (a *App) initialize() (err error) {
 			err = fmt.Errorf("database initialization failed: %v", p)
 		}
 	}()
+	executable, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	executable, err = filepath.EvalSymlinks(executable)
+	if err != nil {
+		return err
+	}
+	extension, err := bundledFTS(executable)
+	if err != nil {
+		return err
+	}
 	cfg := lbug.DefaultSystemConfig()
 	cfg.BufferPoolSize = a.options.BufferPoolBytes
 	if cfg.BufferPoolSize == 0 {
@@ -180,10 +216,14 @@ func (a *App) initialize() (err error) {
 		a.query("CREATE NODE TABLE IF NOT EXISTS Meta(id STRING PRIMARY KEY, value STRING)", nil)
 		a.query("CREATE NODE TABLE IF NOT EXISTS Change(id STRING PRIMARY KEY, record_json STRING)", nil)
 	}
-	if a.options.Create {
-		a.query("INSTALL fts", nil)
+	if extension != "" {
+		a.query("LOAD EXTENSION '"+extension+"'", nil)
+	} else {
+		if a.options.Create {
+			a.query("INSTALL fts", nil)
+		}
+		a.query("LOAD EXTENSION fts", nil)
 	}
-	a.query("LOAD EXTENSION fts", nil)
 	a.state = state{Entities: map[string]record{}, Links: map[string]record{}, Meta: record{}, Changes: []record{}}
 	for _, row := range a.query("MATCH (m:Meta) WHERE m.id='core' RETURN m.value AS value", nil) {
 		a.state.Meta = decode(text(row["value"]))

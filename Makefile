@@ -9,3 +9,9 @@ build: native web
 	@if [ -f .cache/native/lbug_shared.dll ]; then cp .cache/native/lbug_shared.dll bin/; fi
 test: native web
 	sh scripts/go.sh test ./...
+
+.PHONY: fts
+fts: native
+	bash scripts/build-fts.sh
+	mkdir -p bin
+	cp .cache/native/libfts.lbug_extension bin/
