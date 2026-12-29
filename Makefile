@@ -5,6 +5,7 @@ web:
 	cd web && npm ci && npm run build
 build: native web
 	mkdir -p bin
-	sh scripts/go.sh build -o bin/cmdb ./cmd/cmdb
+	sh scripts/go.sh build -o bin/cmdb$$(go env GOEXE) ./cmd/cmdb
+	@if [ -f .cache/native/lbug_shared.dll ]; then cp .cache/native/lbug_shared.dll bin/; fi
 test: native web
 	sh scripts/go.sh test ./...

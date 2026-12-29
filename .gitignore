@@ -15,3 +15,5 @@ __pycache__/
 *.key
 scripts/relations/devops.json
 ansible/ssh_access/known_hosts
+
+/dist/

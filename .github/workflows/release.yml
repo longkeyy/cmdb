@@ -1,0 +1,79 @@
+name: Release binaries
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release (X.Y.Z)
+        required: true
+permissions:
+  contents: read
+env:
+  VERSION: ${{ inputs.tag || github.event.release.tag_name }}
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, macos-15-intel, windows-2025]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify source
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          tag_sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$VERSION" --jq .sha)
+          if [[ "$VERSION" == 0.0.1 ]]; then
+            # Initial release predates the portable build scripts and Windows locking.
+            test "$tag_sha" = 93b3ed5a389969fb7656e6693a53f61faa8c3e43
+            git diff --exit-code "$tag_sha" HEAD -- cmd web internal ':!internal/core/app.go' ':!internal/core/owner_lock_*.go'
+          else
+            test "$tag_sha" = "$(git rev-parse HEAD)"
+          fi
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build web assets
+        working-directory: web
+        run: |
+          npm ci
+          npm run build
+        shell: bash
+      - name: Build and smoke test
+        shell: bash
+        run: bash scripts/package.sh "$VERSION"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cmdb-${{ matrix.runner }}
+          path: dist/*
+          if-no-files-found: error
+  publish:
+    needs: package
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          files=(cmdb_"${VERSION}"_{linux,darwin}_{amd64,arm64}.tar.gz cmdb_"${VERSION}"_windows_amd64.zip)
+          sha256sum "${files[@]}" > SHA256SUMS
+          gh release upload "$VERSION" "${files[@]}" SHA256SUMS --repo "$GITHUB_REPOSITORY"

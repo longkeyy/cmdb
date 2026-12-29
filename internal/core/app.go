@@ -11,7 +11,6 @@ import (
 	"runtime"
 	"sync"
 	"sync/atomic"
-	"syscall"
 	"time"
 )
 
@@ -71,7 +70,7 @@ func Open(options Options) (*App, error) {
 	}
 	deadline := time.Now().Add(wait)
 	for {
-		e = syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
+		e = tryOwnerLock(lock)
 		if e == nil {
 			break
 		}
@@ -87,7 +86,8 @@ func Open(options Options) (*App, error) {
 		runtime.LockOSThread()
 		defer runtime.UnlockOSThread()
 		defer close(a.done)
-		defer func() { syscall.Flock(int(lock.Fd()), syscall.LOCK_UN); lock.Close() }()
+		defer lock.Close()
+		defer releaseOwnerLock(lock)
 		err := a.initialize()
 		ready <- err
 		if err != nil {

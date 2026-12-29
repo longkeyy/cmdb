@@ -1,18 +1,97 @@
 # CMDB
 
-本地优先的资产与关系台账：Go + 内嵌 LadybugDB、Ant Design/Cytoscape 界面、REST API、HTTP/stdio MCP 共用一个内核。当前验证目标为 **macOS arm64**。CMDB 的记录和关系图表示登记事实，不能证明网络连通、当前运行状态或故障影响传播。
+本地优先的资产与关系台账：Go + 内嵌 LadybugDB、Ant Design/Cytoscape 界面、REST API、HTTP/stdio MCP 共用一个内核。CMDB 的记录和关系图表示登记事实，不能证明网络连通、当前运行状态或故障影响传播。
 
-## 构建与启动
+## 手动安装
 
-需要 Go 1.26、macOS Command Line Tools、Python 3、Node 18.20+ 和 npm。首次构建需要网络下载依赖；首次 `init` 安装与引擎对应的 FTS 扩展。
+从 [GitHub Releases](https://github.com/longkeyy/cmdb/releases) 下载同一版本的 `SHA256SUMS` 和对应平台的压缩包。下表以 0.0.1 为例，实际可下载的平台以发布页附件为准。首次运行 `init` 需要联网下载并安装与 LadybugDB 匹配的全文搜索扩展 FTS，默认数据库为 `~/.cmdb/main.lbdb`。
+
+| 系统和处理器 | 包名 |
+| --- | --- |
+| Linux x86_64 | `cmdb_0.0.1_linux_amd64.tar.gz` |
+| Linux aarch64 | `cmdb_0.0.1_linux_arm64.tar.gz` |
+| macOS Intel | `cmdb_0.0.1_darwin_amd64.tar.gz` |
+| macOS Apple Silicon | `cmdb_0.0.1_darwin_arm64.tar.gz` |
+| Windows x64 | `cmdb_0.0.1_windows_amd64.zip` |
+
+压缩包直接包含 `cmdb`（Windows 为 `cmdb.exe`）和同目录的动态库。解压到独立目录，移动时保留整个目录。运行预编译包无需安装 Go 或 Node.js。
+
+### Linux 和 macOS
+
+在下载目录运行以下命令。脚本按系统和处理器选择包，校验通过后解压到当前目录下的 `bin`。
+
+```sh
+(
+  set -eu
+  case "$(uname -s)" in
+    Linux) os=linux ;;
+    Darwin) os=darwin ;;
+    *) exit 1 ;;
+  esac
+  case "$(uname -m)" in
+    x86_64) arch=amd64 ;;
+    aarch64|arm64) arch=arm64 ;;
+    *) exit 1 ;;
+  esac
+  archive="cmdb_0.0.1_${os}_${arch}.tar.gz"
+  expected=$(awk -v name="$archive" '$2 == name || $2 == "*" name {print $1}' SHA256SUMS)
+  if [ "$os" = darwin ]; then
+    actual=$(shasum -a 256 "$archive")
+  else
+    actual=$(sha256sum "$archive")
+  fi
+  if [ "${actual%% *}" != "$expected" ]; then
+    echo "SHA-256 校验失败" >&2
+    exit 1
+  fi
+  mkdir bin
+  tar -xzf "$archive" -C bin
+  bin/cmdb init
+  bin/cmdb serve --host 127.0.0.1 --port 18889
+)
+```
+
+### Windows x64
+
+在下载目录打开 PowerShell。
+
+```powershell
+$archive = 'cmdb_0.0.1_windows_amd64.zip'
+$pattern = '^([0-9a-f]{64})\s+\*?' + [regex]::Escape($archive) + '$'
+$entry = @(Get-Content .\SHA256SUMS | Where-Object { $_ -match $pattern })
+if ($entry.Count -ne 1 -or (Get-FileHash $archive -Algorithm SHA256).Hash -ne $entry[0].Substring(0,64)) {
+    throw 'SHA-256 校验失败'
+}
+Expand-Archive -LiteralPath $archive -DestinationPath .\bin -ErrorAction Stop
+.\bin\cmdb.exe init
+if ($LASTEXITCODE -ne 0) { throw '初始化失败' }
+.\bin\cmdb.exe serve --host 127.0.0.1 --port 18889
+```
+
+## 从源码构建
+
+选择与目标系统和 CPU 架构一致的主机。五个平台均需 Go 1.26、Python 3、Node.js 18.20+、npm 和 Make。首次构建需联网下载 Go 模块、前端依赖和原生库。
+
+- Linux amd64 / arm64 安装 GCC、G++ 和系统开发头文件。
+- macOS amd64 / arm64 运行 `xcode-select --install` 安装 Command Line Tools。
+- Windows amd64 使用 **MSYS2 UCRT64** 终端。可执行 `pacman -S --needed bash make mingw-w64-ucrt-x86_64-python mingw-w64-ucrt-x86_64-gcc`，并确保 `python3`、`node`、`npm`、`go` 和 `gcc` 在该终端可用。
+
+通过 `git clone https://github.com/longkeyy/cmdb.git` 获取源码，进入 `cmdb` 目录。0.0.1 原始标签早于跨平台支持，复现发布包请使用该版本发布说明中注明的构建提交。
+
+在源码根目录运行以下命令，Windows 使用 UCRT64 Bash，并将启动命令中的 `bin/cmdb` 换为 `bin/cmdb.exe`。
 
 ```sh
 make build
 make test
-
-bin/cmdb init  # default: ~/.cmdb/main.lbdb
+bin/cmdb init
 bin/cmdb serve --host 127.0.0.1 --port 18889
 ```
+
+构建本机可分发压缩包时，在完成前端构建后运行 `bash scripts/package.sh 0.0.1`，产物位于 `dist/`。发布新的 `X.Y.Z` 格式 GitHub Release 后，Actions 自动构建五个平台的压缩包并上传 SHA256SUMS。
+
+## 访问与认证
+
+启动后在浏览器打开 <http://127.0.0.1:18889>。
 
 上面的回环地址与仓库 `.codex/config.toml` 中的 CMDB MCP 端点 `http://127.0.0.1:18889/mcp` 一致。本机免认证模式允许本机进程以 editor 身份访问，请仅在可信环境使用。绑定非回环地址或显式指定 `--auth-dir` 时需要 token。跨主机使用时请通过加密通道保护凭据。
 
@@ -25,7 +104,7 @@ bin/cmdb serve --auth-dir "$HOME/.config/cmdb" --host 127.0.0.1 --port 8765
 
 认证模式下用私有目录中的 `editor.token` 或 `reader.token` 登录。初始化只输出文件路径，token 文件权限为 0600。不要将 token、数据库、迁移计划和快照提交到 Git。`auth rotate --role editor|reader` 使该角色旧 token 与已有会话失效。
 
-LadybugDB C 库及 Go binding 固定为 0.17.0，MCP Go SDK 固定为 1.7.0。`setup-native.py` 校验官方原生归档 SHA-256，再使用 `system_ladybug` 编译；库在 `.cache/native`，二进制在 `bin/cmdb`，界面通过 `go:embed` 嵌入。运行时不需要 Node 或 CDN。本机二进制仍依赖该原生库目录及已安装扩展；移动源码目录后请重新构建。没有宣称静态单文件发布或其他平台可用。
+LadybugDB C 库及 Go binding 固定为 0.17.0，MCP Go SDK 固定为 1.7.0。`setup-native.py` 校验官方原生归档 SHA-256，再使用 `system_ladybug` 编译；库在 `.cache/native`，二进制在 `bin/cmdb`，界面通过 `go:embed` 嵌入。运行时不需要 Node 或 CDN。源码构建时请保留原生库目录及已安装扩展，移动源码目录后请重新构建。
 
 `--db PATH` 仍可覆盖默认库；`CMDB_DATABASE` 的优先级高于默认路径。默认库目录会按 0700 创建，数据库和锁文件按私有权限保存。
 
